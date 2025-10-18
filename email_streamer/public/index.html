@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Streamer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        .status {
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            text-align: center;
+        }
+        
+        .connected {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .connecting {
+            background-color: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        
+        #messageList {
+            list-style: none;
+            padding: 0;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .message-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .message-item:last-child {
+            border-bottom: none;
+        }
+        
+        .message-item:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        
+        .timestamp {
+            color: #666;
+            font-size: 10px;
+        }
+        
+        .clear-btn {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        
+        .clear-btn:hover {
+            background-color: #c82333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📧 Email Streamer</h1>
+        
+        <div id="status" class="status connecting">
+            Connecting to WebSocket...
+        </div>
+        
+        <h3>Received Messages:</h3>
+        <ul id="messageList"></ul>
+        
+        <button class="clear-btn" onclick="clearMessages()">Clear Messages</button>
+    </div>
+
+    <script>
+        let ws = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 5;
+        
+        function connectWebSocket() {
+            const statusDiv = document.getElementById('status');
+            
+            try {
+                ws = new WebSocket('ws://localhost:8000/ws/emails');
+                
+                ws.onopen = function(event) {
+                    statusDiv.className = 'status connected';
+                    statusDiv.textContent = '✅ Connected to WebSocket';
+                    reconnectAttempts = 0;
+                    console.log('WebSocket connected');
+                };
+                
+                ws.onmessage = function(event) {
+                    const message = JSON.parse(event.data);
+                    addMessageToList(message);
+                };
+                
+                ws.onclose = function(event) {
+                    statusDiv.className = 'status disconnected';
+                    statusDiv.textContent = '❌ WebSocket disconnected';
+                    console.log('WebSocket disconnected');
+                    
+                    // Attempt to reconnect
+                    if (reconnectAttempts < maxReconnectAttempts) {
+                        reconnectAttempts++;
+                        statusDiv.textContent = `❌ Disconnected. Reconnecting... (${reconnectAttempts}/${maxReconnectAttempts})`;
+                        setTimeout(connectWebSocket, 2000);
+                    } else {
+                        statusDiv.textContent = '❌ Connection failed. Please refresh the page.';
+                    }
+                };
+                
+                ws.onerror = function(error) {
+                    console.error('WebSocket error:', error);
+                    statusDiv.className = 'status disconnected';
+                    statusDiv.textContent = '❌ WebSocket connection error';
+                };
+                
+            } catch (error) {
+                console.error('Failed to create WebSocket:', error);
+                statusDiv.className = 'status disconnected';
+                statusDiv.textContent = '❌ Failed to create WebSocket connection';
+            }
+        }
+        
+        function addMessageToList(message) {
+            const messageList = document.getElementById('messageList');
+            const li = document.createElement('li');
+            li.className = 'message-item';
+            
+            const timestamp = new Date().toLocaleTimeString();
+            const messageText = JSON.stringify(message, null, 2);
+            
+            li.innerHTML = `
+                <div class="timestamp">[${timestamp}]</div>
+                <pre>${messageText}</pre>
+            `;
+            
+            messageList.appendChild(li);
+            
+            // Scroll to bottom
+            messageList.scrollTop = messageList.scrollHeight;
+            
+            // Keep only last 100 messages
+            while (messageList.children.length > 100) {
+                messageList.removeChild(messageList.firstChild);
+            }
+        }
+        
+        function clearMessages() {
+            document.getElementById('messageList').innerHTML = '';
+        }
+        
+        // Connect when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            connectWebSocket();
+        });
+        
+        // Handle page unload
+        window.addEventListener('beforeunload', function() {
+            if (ws) {
+                ws.close();
+            }
+        });
+    </script>
+</body>
+</html>
